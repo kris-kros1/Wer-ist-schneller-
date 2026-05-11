@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Focus Clash – HTML-Prototyp</title>
+  <style>
+    :root { --bg:#101624; --card:#182236; --text:#f4f7fb; --muted:#aeb9ca; --accent:#6ee7b7; --danger:#fb7185; --warn:#fbbf24; }
+    *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(circle at top,#24314d,var(--bg));color:var(--text);min-height:100vh}
+    .wrap{max-width:980px;margin:0 auto;padding:28px}.card{background:rgba(24,34,54,.94);border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.25);margin:16px 0}.top{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.logo{font-size:34px;font-weight:900}.pill{border-radius:99px;background:rgba(255,255,255,.08);padding:10px 14px;color:var(--muted)}button{border:0;border-radius:18px;padding:16px 20px;font-size:18px;font-weight:800;background:var(--accent);color:#06221a;cursor:pointer;touch-action:manipulation}button.secondary{background:#31415f;color:var(--text)}button.danger{background:var(--danger);color:white}button:disabled{opacity:.45;cursor:not-allowed}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}.choice{min-height:96px;font-size:26px}.big{font-size:54px;font-weight:950;text-align:center;margin:24px 0}.muted{color:var(--muted)}input{width:100%;border:1px solid rgba(255,255,255,.12);background:#101827;color:white;border-radius:16px;padding:16px;font-size:20px}.score{display:grid;grid-template-columns:1fr auto;gap:10px;font-size:20px;border-bottom:1px solid rgba(255,255,255,.08);padding:12px 0}.shape{font-size:56px}.target{font-size:96px;text-align:center;margin:26px 0}.hidden{display:none}.ok{color:var(--accent)}.bad{color:var(--danger)}.bar{height:12px;background:#0c1220;border-radius:999px;overflow:hidden}.bar>div{height:100%;background:var(--warn);width:100%;transition:width .2s linear}.small{font-size:14px}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.center{text-align:center}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="logo">🧠 Focus Clash</div>
+      <div class="pill">HTML-Prototyp für Tablet & Browser</div>
+    </div>
+
+    <section id="start" class="card">
+      <h1>Wahrnehmung & Konzentration</h1>
+      <p class="muted">Eine einfache HTML-Version. Spielbar auf einem Tablet oder als Demo auf mehreren Geräten ohne echte Synchronisierung.</p>
+      <div class="grid">
+        <button onclick="startGame()">Spiel starten</button>
+        <button class="secondary" onclick="showRules()">Regeln</button>
+      </div>
+    </section>
+
+    <section id="rules" class="card hidden">
+      <h2>Regeln</h2>
+      <p>Du spielst 8 kurze Runden. Je schneller und richtiger du antwortest, desto mehr Punkte bekommst du.</p>
+      <p class="muted">Für echtes Kahoot!-ähnliches Multiplayer braucht diese HTML-App später einen WebSocket-Server.</p>
+      <button class="secondary" onclick="hideRules()">Zurück</button>
+    </section>
+
+    <section id="game" class="card hidden">
+      <div class="top">
+        <div><b id="roundLabel">Runde 1</b><br><span id="task" class="muted">Aufgabe</span></div>
+        <div class="pill">Punkte: <b id="points">0</b></div>
+      </div>
+      <div class="bar"><div id="timebar"></div></div>
+      <div id="stage"></div>
+      <p id="feedback" class="center"></p>
+    </section>
+
+    <section id="end" class="card hidden center">
+      <h1>Fertig!</h1>
+      <div class="big"><span id="finalScore">0</span> Punkte</div>
+      <p id="rating" class="muted"></p>
+      <button onclick="startGame()">Nochmal spielen</button>
+    </section>
+  </div>
+
+<script>
+const colors = [
+  {name:'Rot', value:'#fb7185'}, {name:'Blau', value:'#60a5fa'}, {name:'Grün', value:'#6ee7b7'}, {name:'Gelb', value:'#fbbf24'}
+];
+const shapes = ['●','■','▲','◆','★','✚'];
+let score = 0, round = 0, answer = null, startedAt = 0, timer = null, timeLimit = 7000;
+
+function $(id){ return document.getElementById(id); }
+function show(id){ $(id).classList.remove('hidden'); }
+function hide(id){ $(id).classList.add('hidden'); }
+function showRules(){ show('rules'); }
+function hideRules(){ hide('rules'); }
+function rand(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function shuffle(a){ return [...a].sort(()=>Math.random()-.5); }
+
+function startGame(){
+  score = 0; round = 0;
+  hide('start'); hide('rules'); hide('end'); show('game');
+  nextRound();
+}
+
+function nextRound(){
+  round++;
+  $('feedback').textContent = '';
+  $('points').textContent = score;
+  if(round > 8) return endGame();
+  $('roundLabel').textContent = 'Runde ' + round + ' / 8';
+  const type = rand(['colorTrap','findOdd','memory','reaction']);
+  if(type === 'colorTrap') colorTrap();
+  if(type === 'findOdd') findOdd();
+  if(type === 'memory') memoryRound();
+  if(type === 'reaction') reactionRound();
+  startedAt = Date.now();
+  startTimer();
+}
+
+function startTimer(){
+  clearInterval(timer);
+  timer = setInterval(()=>{
+    const left = Math.max(0, timeLimit - (Date.now() - startedAt));
+    $('timebar').style.width = (left / timeLimit * 100) + '%';
+    if(left <= 0){ clearInterval(timer); wrong('Zeit abgelaufen'); }
+  }, 100);
+}
+
+function award(){
+  clearInterval(timer);
+  const speed = Math.max(0, timeLimit - (Date.now() - startedAt));
+  const gained = 300 + Math.round(speed / timeLimit * 700);
+  score += gained;
+  $('points').textContent = score;
+  $('feedback').innerHTML = '<span class="ok">Richtig! +' + gained + '</span>';
+  setTimeout(nextRound, 900);
+}
+function wrong(msg='Falsch'){
+  clearInterval(timer);
+  $('feedback').innerHTML = '<span class="bad">' + msg + '</span>';
+  setTimeout(nextRound, 900);
+}
+
+function colorTrap(){
+  $('task').textContent = 'Tippe die FARBE, nicht das Wort.';
+  const word = rand(colors), ink = rand(colors.filter(c=>c.name!==word.name));
+  answer = ink.name;
+  $('stage').innerHTML = '<div class="big" style="color:'+ink.value+'">'+word.name+'</div><div class="grid">'+
+    shuffle(colors).map(c=>'<button class="choice secondary" onclick="choose(\''+c.name+'\')">'+c.name+'</button>').join('')+'</div>';
+}
+
+function findOdd(){
+  $('task').textContent = 'Finde das Symbol, das nur einmal vorkommt.';
+  const common = rand(shapes), odd = rand(shapes.filter(s=>s!==common));
+  answer = odd;
+  const list = shuffle([...Array(11).fill(common), odd]);
+  $('stage').innerHTML = '<div class="grid">'+list.map(s=>'<button class="choice secondary shape" onclick="choose(\''+s+'\')">'+s+'</button>').join('')+'</div>';
+}
+
+function memoryRound(){
+  $('task').textContent = 'Merke dir die Reihenfolge.';
+  const seq = Array.from({length:4},()=>rand(shapes));
+  answer = seq.join('');
+  let input = '';
+  $('stage').innerHTML = '<div class="target">'+seq.join(' ')+'</div><p class="center muted">Gleich verschwindet die Reihe...</p>';
+  clearInterval(timer);
+  setTimeout(()=>{
+    startedAt = Date.now(); startTimer();
+    $('task').textContent = 'Tippe die Reihenfolge nach.';
+    $('stage').innerHTML = '<div class="big">'+input+'</div><div class="grid">'+shapes.map(s=>'<button class="choice secondary shape" onclick="mem(\''+s+'\')">'+s+'</button>').join('')+'</div>';
+    window.mem = function(s){
+      input += s;
+      $('stage').querySelector('.big').textContent = input;
+      if(input.length === 4){ input === answer ? award() : wrong(); }
+    }
+  }, 1800);
+}
+
+function reactionRound(){
+  $('task').textContent = 'Tippe nur, wenn das Ziel GRÜN ist.';
+  const isGo = Math.random() > .35;
+  answer = isGo ? 'go' : 'stop';
+  const color = isGo ? '#6ee7b7' : '#fb7185';
+  $('stage').innerHTML = '<div class="target" style="color:'+color+'">●</div><div class="grid"><button onclick="choose(\'go\')">Tippen</button><button class="secondary" onclick="choose(\'stop\')">Nicht tippen</button></div>';
+}
+
+function choose(v){ v === answer ? award() : wrong(); }
+function endGame(){
+  clearInterval(timer); hide('game'); show('end');
+  $('finalScore').textContent = score;
+  $('rating').textContent = score > 6000 ? 'Starke Konzentration!' : score > 4000 ? 'Gut gemacht!' : 'Weiter üben – Fokus wird trainiert.';
+}
+</script>
+</body>
+</html>
